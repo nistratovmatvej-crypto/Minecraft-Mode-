@@ -3,15 +3,16 @@
 Fabric server-side mod for Minecraft 26.3.
 
 ## Mechanics
-- Starts at inclusive ceiling **Y=319**.
+- Starts at inclusive logical block ceiling **Y=319**.
 - Every 1,200 Overworld game ticks (one in-game minute), the ceiling descends by one block.
-- Stops at **Y=-64** after 383 elapsed minutes; the full 384-height range is represented by 384 distinct ceiling values.
-- The timer is stored in the world save as `shrinking-world-timer.dat`.
-- Players see `Высота мира: N` in the vanilla Minecraft action bar, using the game's own font and native position.
-- The number changes through Minecraft's green, yellow, gold/orange and red text colors as the ceiling descends.
-- A server-side Mixin applies the moving ceiling to build-height predicates in the Overworld. Other dimensions are unchanged.
-- Terrain above the ceiling is removed from nearby loaded chunks. Cleanup is processed incrementally with a hard budget of 1,024 inspected block positions per server tick (up to 20,480 per second at 20 TPS); chunks are never force-loaded.
-- Multiple players share deduplicated chunk-cleanup tasks. Tasks for chunks that unload are discarded and safely rescheduled if those chunks load again.
+- Stops at **Y=-64** after 383 elapsed minutes.
+- The timer is stored in the world save as `shrinking-world-timer.dat` and survives restarts.
+- Players see `Высота мира: N` in the vanilla Minecraft action bar.
+- The number changes through green, yellow, gold/orange and red text colors.
+- The logical ceiling restricts player block placement in the Overworld. It does **not** modify vanilla build-height predicates, so creative flight and entity movement are not clamped to the moving ceiling.
+- Existing terrain above the ceiling is removed from already-loaded chunks in an 8-chunk radius around each Overworld player.
+- Cleanup removes a complete 16x16 layer per chunk task, with a hard budget of 1,024 block positions per server tick. This avoids partial row-by-row visual clearing.
+- Chunks are never force-loaded. Newly loaded chunks around players are discovered on each HUD refresh.
 
 ## Build
 Requires JDK 25 and Gradle 9.9.3.
@@ -20,7 +21,4 @@ Requires JDK 25 and Gradle 9.9.3.
 gradle clean build
 ```
 
-The distributable mod JAR is written to `build/libs/shrinking-world-1.0.0.jar`.
-
-## Important implementation detail
-Minecraft's chunk storage and dimension vertical range remain the vanilla -64..319 range. The mod enforces a dynamic logical build ceiling and removes blocks above it; it does not rewrite the world's dimension-type height metadata.
+The distributable mod JAR is written to `build/libs/Shrinking-World-1.0.1.jar`.
