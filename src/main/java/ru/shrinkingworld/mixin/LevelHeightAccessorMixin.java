@@ -9,8 +9,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import ru.shrinkingworld.ShrinkingWorldMod;
 
 /**
- * Applies the moving ceiling to the server-side Overworld build-height checks.
- * The dimension's underlying chunk storage remains the vanilla -64..319 range.
+ * Applies the moving ceiling to server-side Overworld build-height checks.
+ * Terrain-cleanup writes temporarily retain vanilla bounds so the mod can
+ * remove blocks above its own logical ceiling.
  */
 @Mixin(LevelHeightAccessor.class)
 public interface LevelHeightAccessorMixin {
@@ -18,7 +19,8 @@ public interface LevelHeightAccessorMixin {
     private void shrinkingworld$applyMovingCeilingOutside(int y, CallbackInfoReturnable<Boolean> cir) {
         Object self = this;
         if (self instanceof Level level && !level.isClientSide()
-                && level.dimension().equals(Level.OVERWORLD)) {
+                && level.dimension().equals(Level.OVERWORLD)
+                && !ShrinkingWorldMod.isTerrainCleanupWrite()) {
             cir.setReturnValue(y < level.getMinY()
                     || y > ShrinkingWorldMod.getCurrentHeight(level.getGameTime()));
         }
@@ -28,7 +30,8 @@ public interface LevelHeightAccessorMixin {
     private void shrinkingworld$applyMovingCeilingInside(int y, CallbackInfoReturnable<Boolean> cir) {
         Object self = this;
         if (self instanceof Level level && !level.isClientSide()
-                && level.dimension().equals(Level.OVERWORLD)) {
+                && level.dimension().equals(Level.OVERWORLD)
+                && !ShrinkingWorldMod.isTerrainCleanupWrite()) {
             cir.setReturnValue(y >= level.getMinY()
                     && y <= ShrinkingWorldMod.getCurrentHeight(level.getGameTime()));
         }
