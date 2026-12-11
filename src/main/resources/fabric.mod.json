@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "shrinking_world",
+  "version": "${version}",
+  "name": "Shrinking World",
+  "description": "The world ceiling descends by one block every minute, from Y=319 to Y=-64.",
+  "authors": ["Shrinking World Team"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["ru.shrinkingworld.ShrinkingWorldMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": ">=0.166.2"
+  },
+  "mixins": ["shrinking_world.mixins.json"]
+}
