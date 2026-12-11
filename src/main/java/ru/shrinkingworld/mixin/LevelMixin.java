@@ -9,11 +9,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import ru.shrinkingworld.ShrinkingWorldMod;
 
-/**
- * Enforces the moving ceiling at the block-state write boundary.
- * Air writes remain allowed so terrain cleanup can remove exposed blocks.
- * This deliberately does not alter build-height predicates or entity movement.
- */
 @Mixin(Level.class)
 public abstract class LevelMixin {
     @Inject(
@@ -22,21 +17,11 @@ public abstract class LevelMixin {
             cancellable = true
     )
     private void shrinkingWorld$enforceCeiling(
-            BlockPos pos,
-            BlockState state,
-            int flags,
-            int recursionLeft,
+            BlockPos pos, BlockState state, int flags, int recursionLeft,
             CallbackInfoReturnable<Boolean> cir
     ) {
         Level level = (Level) (Object) this;
-        if (level.isClientSide()
-                || !level.dimension().equals(Level.OVERWORLD)
-                || state.isAir()) {
-            return;
-        }
-
-        if (pos.getY() > ShrinkingWorldMod.getCurrentHeight(level.getGameTime())) {
-            cir.setReturnValue(false);
-        }
+        if (level.isClientSide() || !level.dimension().equals(Level.OVERWORLD) || state.isAir()) return;
+        if (pos.getY() > ShrinkingWorldMod.getCurrentHeight()) cir.setReturnValue(false);
     }
 }

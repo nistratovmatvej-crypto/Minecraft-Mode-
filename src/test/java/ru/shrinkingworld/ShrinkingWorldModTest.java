@@ -1,28 +1,29 @@
 package ru.shrinkingworld;
 
 import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ShrinkingWorldModTest {
     @Test
-    void ceilingMovesOncePerTwelveHundredTicksAndStopsAtBottom() {
-        assertEquals(319, ShrinkingWorldMod.heightAt(10_000L, 10_000L));
-        assertEquals(319, ShrinkingWorldMod.heightAt(10_000L, 11_199L));
-        assertEquals(318, ShrinkingWorldMod.heightAt(10_000L, 11_200L));
-        assertEquals(0, ShrinkingWorldMod.heightAt(10_000L, 392_800L));
-        assertEquals(-64, ShrinkingWorldMod.heightAt(10_000L, 469_600L));
-        assertEquals(-64, ShrinkingWorldMod.heightAt(10_000L, 900_000L));
+    void ceilingMovesAtConfiguredIntervalsAndStopsAtBottom() {
+        long interval = 1_200L;
+        assertEquals(319, ShrinkingWorldMod.heightAt(0L, interval));
+        assertEquals(319, ShrinkingWorldMod.heightAt(1_199L, interval));
+        assertEquals(318, ShrinkingWorldMod.heightAt(1_200L, interval));
+        assertEquals(0, ShrinkingWorldMod.heightAt(319L * interval, interval));
+        assertEquals(-64, ShrinkingWorldMod.heightAt(383L * interval, interval));
+        assertEquals(-64, ShrinkingWorldMod.heightAt(900_000L, interval));
     }
 
     @Test
-    void ceilingNeverMovesBeforeTheTimerStarts() {
-        assertEquals(319, ShrinkingWorldMod.heightAt(-1L, 50_000L));
-        assertEquals(319, ShrinkingWorldMod.heightAt(10_000L, 9_000L));
+    void intervalCanBeConfiguredWithoutChangingStartingOrEndingHeight() {
+        assertEquals(318, ShrinkingWorldMod.heightAt(20L, 20L));
+        assertEquals(319, ShrinkingWorldMod.heightAt(19L, 20L));
+        assertEquals(-64, ShrinkingWorldMod.heightAt(383L * 40L, 40L));
     }
 
     @Test
-    void chunkDiscoveryCoversServerViewDistanceWithSafetyMargin() {
+    void chunkDiscoveryRadiusTracksViewDistanceWithSafetyMargin() {
         assertEquals(12, ShrinkingWorldMod.chunkDiscoveryRadius(10));
         assertEquals(14, ShrinkingWorldMod.chunkDiscoveryRadius(12));
         assertEquals(34, ShrinkingWorldMod.chunkDiscoveryRadius(32));
