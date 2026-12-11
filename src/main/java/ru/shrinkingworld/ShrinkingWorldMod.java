@@ -42,9 +42,9 @@ public final class ShrinkingWorldMod implements ModInitializer {
     private static final long HUD_UPDATE_INTERVAL = 20L;
 
     // Hard upper bound: at most 2,048 block positions are inspected per server tick.
-    private static final int CLEAR_SCAN_BUDGET_PER_TICK = 2_048;
+    private static final int CLEAR_SCAN_BUDGET_PER_TICK = 1_024;
     private static final int CLEAR_SCAN_BUDGET_PER_CHUNK_TICK = 64;
-    private static final int MAX_CHUNK_TASKS_PER_TICK = 32;
+    private static final int MAX_CHUNK_TASKS_PER_TICK = 16;
 
     private static final Style LABEL_STYLE = Style.EMPTY.withColor(TextColor.fromRgb(0xFFFFFF));
 
@@ -238,7 +238,8 @@ public final class ShrinkingWorldMod implements ModInitializer {
 
             BlockPos probe = new BlockPos(task.chunkX << 4, level.getMinY(), task.chunkZ << 4);
             if (!level.hasChunkAt(probe)) {
-                clearQueue.addLast(task);
+                long key = net.minecraft.world.level.ChunkPos.pack(task.chunkX, task.chunkZ);
+                pendingChunks.remove(key);
                 continue;
             }
 
