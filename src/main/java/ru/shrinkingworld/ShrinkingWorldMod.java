@@ -144,8 +144,8 @@ public final class ShrinkingWorldMod implements ModInitializer {
             }
 
             // Clear already-generated terrain nearby without force-loading chunks.
-            int centerX = player.chunkPosition().x;
-            int centerZ = player.chunkPosition().z;
+            int centerX = player.chunkPosition().x();
+            int centerZ = player.chunkPosition().z();
             for (int chunkX = centerX - PLAYER_CHUNK_RADIUS;
                  chunkX <= centerX + PLAYER_CHUNK_RADIUS; chunkX++) {
                 for (int chunkZ = centerZ - PLAYER_CHUNK_RADIUS;
@@ -169,7 +169,7 @@ public final class ShrinkingWorldMod implements ModInitializer {
 
     private static void clearNewlyExposedLayer(
             ServerLevel level, int chunkX, int chunkZ, int currentHeight) {
-        long chunkKey = net.minecraft.world.level.ChunkPos.asLong(chunkX, chunkZ);
+        long chunkKey = net.minecraft.world.level.ChunkPos.pack(chunkX, chunkZ);
         int previousHeight = processedChunks.getOrDefault(chunkKey, START_HEIGHT);
         if (currentHeight >= previousHeight) {
             return;
