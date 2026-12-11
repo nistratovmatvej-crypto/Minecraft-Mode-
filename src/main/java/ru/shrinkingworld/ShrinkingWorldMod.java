@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * Shrinking World. The logical Overworld ceiling descends one block per
@@ -56,6 +57,7 @@ public final class ShrinkingWorldMod implements ModInitializer {
     private static final ArrayDeque<ChunkClearTask> clearQueue = new ArrayDeque<>();
     private static final Map<Long, ChunkClearTask> pendingChunks = new HashMap<>();
     private static final Map<Long, Integer> processedChunks = new HashMap<>();
+    private static final ThreadLocal<Boolean> TERRAIN_CLEANUP_WRITE = ThreadLocal.withInitial(() -> false);
 
     @Override
     public void onInitialize() {
@@ -136,6 +138,25 @@ public final class ShrinkingWorldMod implements ModInitializer {
         long elapsedTicks = Math.max(0L, gameTime - startTime);
         long elapsedMinutes = Math.min(TOTAL_MINUTES, elapsedTicks / TICKS_PER_MINUTE);
         return Math.max(LOWEST_HEIGHT, START_HEIGHT - (int) elapsedMinutes);
+    }
+
+    /** True only while this mod removes an existing block above the moving ceiling. */
+    public static boolean isTerrainCleanupWrite() {
+        return TERRAIN_CLEANUP_WRITE.get();
+    }
+
+    static void runDuringTerrainCleanup(Runnable action) {
+        boolean wasActive = TERRAIN_CLEANUP_WRITE.get();
+        TERRAIN_CLEANUP_WRITE.set(true);
+        try {
+            action.run();
+        } finally {
+            if (wasActive) {
+                TERRAIN_CLEANUP_WRITE.set(true);
+            } else {
+                TERRAIN_CLEANUP_WRITE.remove();
+            }
+        }
     }
 
     /** Discrete Minecraft text colors matching the reference's green/yellow/orange/red stages. */
@@ -284,7 +305,7 @@ public final class ShrinkingWorldMod implements ModInitializer {
 
                 if (!level.getBlockState(pos).isAir()) {
                     // Neighbor/client updates are retained, but their work is bounded per tick.
-                    level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+                    runDuringTerrainCleanup(() -> level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3));
                 }
 
                 scanned++;
