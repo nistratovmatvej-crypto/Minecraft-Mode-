@@ -1,0 +1,10 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "ru.shrinkingworld.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["LevelMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
