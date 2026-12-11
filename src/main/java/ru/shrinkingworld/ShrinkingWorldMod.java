@@ -25,7 +25,6 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.function.Supplier;
 
 /**
  * Shrinking World. The logical Overworld ceiling descends one block per
@@ -42,7 +41,7 @@ public final class ShrinkingWorldMod implements ModInitializer {
     private static final int PLAYER_CHUNK_RADIUS = 4;
     private static final long HUD_UPDATE_INTERVAL = 20L;
 
-    // Hard upper bound: at most 2,048 block positions are inspected per server tick.
+    // Hard upper bound: at most 1,024 block positions are inspected per server tick.
     private static final int CLEAR_SCAN_BUDGET_PER_TICK = 1_024;
     private static final int CLEAR_SCAN_BUDGET_PER_CHUNK_TICK = 64;
     private static final int MAX_CHUNK_TASKS_PER_TICK = 16;
