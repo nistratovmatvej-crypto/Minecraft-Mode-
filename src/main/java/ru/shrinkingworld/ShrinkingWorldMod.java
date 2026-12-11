@@ -42,7 +42,6 @@ public final class ShrinkingWorldMod implements ModInitializer {
     private static final long TICKS_PER_MINUTE = 1_200L;
 
     // Include a useful area around every player; only already-loaded chunks are queued.
-    private static final int PLAYER_CHUNK_RADIUS = 8;
     private static final long HUD_UPDATE_INTERVAL = 20L;
 
     // A whole 16x16 horizontal layer is processed atomically for each chunk.
@@ -154,6 +153,10 @@ public final class ShrinkingWorldMod implements ModInitializer {
         return Math.max(LOWEST_HEIGHT, START_HEIGHT - (int) elapsedMinutes);
     }
 
+    static int chunkDiscoveryRadius(int viewDistance) {
+        return Math.max(8, viewDistance + 2);
+    }
+
     static int colorForHeight(int height) {
         if (height >= 200) {
             return 0x55FF55;
@@ -198,10 +201,11 @@ public final class ShrinkingWorldMod implements ModInitializer {
             // No chunk is force-loaded; chunks entering this area are picked up next refresh.
             int centerX = player.chunkPosition().x();
             int centerZ = player.chunkPosition().z();
-            for (int chunkX = centerX - PLAYER_CHUNK_RADIUS;
-                 chunkX <= centerX + PLAYER_CHUNK_RADIUS; chunkX++) {
-                for (int chunkZ = centerZ - PLAYER_CHUNK_RADIUS;
-                     chunkZ <= centerZ + PLAYER_CHUNK_RADIUS; chunkZ++) {
+            int discoveryRadius = chunkDiscoveryRadius(server.getPlayerList().getViewDistance());
+            for (int chunkX = centerX - discoveryRadius;
+                 chunkX <= centerX + discoveryRadius; chunkX++) {
+                for (int chunkZ = centerZ - discoveryRadius;
+                     chunkZ <= centerZ + discoveryRadius; chunkZ++) {
                     BlockPos probe = new BlockPos(chunkX << 4, overworld.getMinY(), chunkZ << 4);
                     if (overworld.hasChunkAt(probe)) {
                         scheduleChunkClear(chunkX, chunkZ, height);
