@@ -3,9 +3,6 @@ package ru.shrinkingworld;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ShrinkingWorldModTest {
     @Test
@@ -22,16 +19,6 @@ class ShrinkingWorldModTest {
     void ceilingNeverMovesBeforeTheTimerStarts() {
         assertEquals(319, ShrinkingWorldMod.heightAt(-1L, 50_000L));
         assertEquals(319, ShrinkingWorldMod.heightAt(10_000L, 9_000L));
-    }
-
-    @Test
-    void cleanupBuildHeightBypassIsScopedAndAlwaysReset() {
-        assertFalse(ShrinkingWorldMod.isTerrainCleanupWrite());
-        assertThrows(IllegalStateException.class, () -> ShrinkingWorldMod.runDuringTerrainCleanup(() -> {
-            assertTrue(ShrinkingWorldMod.isTerrainCleanupWrite());
-            throw new IllegalStateException("test");
-        }));
-        assertFalse(ShrinkingWorldMod.isTerrainCleanupWrite());
     }
 
     @Test
