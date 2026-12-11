@@ -22,12 +22,13 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Shrinking World. One block of ceiling is removed per 1,200 Overworld ticks.
- * The countdown is persisted as an absolute Overworld game-time start value.
+ * Shrinking World. The logical Overworld ceiling descends one block per
+ * 1,200 Overworld game ticks. Terrain cleanup is incremental and tick-budgeted.
  */
 public final class ShrinkingWorldMod implements ModInitializer {
     public static final String MOD_ID = "shrinking_world";
@@ -40,23 +41,26 @@ public final class ShrinkingWorldMod implements ModInitializer {
     private static final int PLAYER_CHUNK_RADIUS = 4;
     private static final long HUD_UPDATE_INTERVAL = 20L;
 
+    // Hard upper bound: at most 2,048 block positions are inspected per server tick.
+    private static final int CLEAR_SCAN_BUDGET_PER_TICK = 2_048;
+    private static final int CLEAR_SCAN_BUDGET_PER_CHUNK_TICK = 64;
+    private static final int MAX_CHUNK_TASKS_PER_TICK = 32;
+
     private static final Style LABEL_STYLE = Style.EMPTY.withColor(TextColor.fromRgb(0xFFFFFF));
-    private static final Style VALUE_STYLE = Style.EMPTY.withColor(TextColor.fromRgb(0x55FF55));
 
     private static long startGameTime = -1L;
     private static int lastKnownHeight = START_HEIGHT;
     private static long tickCounter;
 
-    // Last cleared ceiling for each chunk loaded during this server session.
+    // A task only touches chunks that are already loaded; it never requests a chunk load.
+    private static final ArrayDeque<ChunkClearTask> clearQueue = new ArrayDeque<>();
+    private static final Map<Long, ChunkClearTask> pendingChunks = new HashMap<>();
     private static final Map<Long, Integer> processedChunks = new HashMap<>();
 
     @Override
     public void onInitialize() {
         ServerLifecycleEvents.SERVER_STARTED.register(ShrinkingWorldMod::loadOrCreateTimer);
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
-            processedChunks.clear();
-            startGameTime = -1L;
-        });
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> resetRuntimeState());
         ServerTickEvents.END_SERVER_TICK.register(ShrinkingWorldMod::onServerTick);
 
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
@@ -71,8 +75,17 @@ public final class ShrinkingWorldMod implements ModInitializer {
                     : InteractionResult.PASS;
         });
 
-        LOGGER.info("Shrinking World initialized: Y={}..{}, one block per minute.",
+        LOGGER.info("Shrinking World initialized: Y={}..{}, one block per in-game minute.",
                 LOWEST_HEIGHT, START_HEIGHT);
+    }
+
+    private static void resetRuntimeState() {
+        clearQueue.clear();
+        pendingChunks.clear();
+        processedChunks.clear();
+        startGameTime = -1L;
+        tickCounter = 0L;
+        lastKnownHeight = START_HEIGHT;
     }
 
     private static void loadOrCreateTimer(MinecraftServer server) {
@@ -91,6 +104,7 @@ public final class ShrinkingWorldMod implements ModInitializer {
         } catch (IOException | NumberFormatException exception) {
             startGameTime = server.overworld().getGameTime();
             try {
+                Files.createDirectories(timerFile.getParent());
                 Files.writeString(timerFile, Long.toString(startGameTime));
             } catch (IOException writeException) {
                 LOGGER.error("Could not persist the shrinking-world timer.", writeException);
@@ -98,8 +112,10 @@ public final class ShrinkingWorldMod implements ModInitializer {
             LOGGER.error("Could not load the shrinking-world timer; starting a new run.", exception);
         }
 
-        lastKnownHeight = getCurrentHeight(server.overworld().getGameTime());
+        clearQueue.clear();
+        pendingChunks.clear();
         processedChunks.clear();
+        lastKnownHeight = getCurrentHeight(server.overworld().getGameTime());
         tickCounter = 0L;
         LOGGER.info("Shrinking World timer loaded. Current ceiling: Y={}", lastKnownHeight);
     }
@@ -110,40 +126,67 @@ public final class ShrinkingWorldMod implements ModInitializer {
 
     /** Returns the inclusive maximum block Y for the current Overworld game time. */
     public static int getCurrentHeight(long gameTime) {
-        if (startGameTime < 0L) {
+        return heightAt(startGameTime, gameTime);
+    }
+
+    static int heightAt(long startTime, long gameTime) {
+        if (startTime < 0L) {
             return START_HEIGHT;
         }
-        long elapsedTicks = Math.max(0L, gameTime - startGameTime);
+        long elapsedTicks = Math.max(0L, gameTime - startTime);
         long elapsedMinutes = Math.min(TOTAL_MINUTES, elapsedTicks / TICKS_PER_MINUTE);
         return Math.max(LOWEST_HEIGHT, START_HEIGHT - (int) elapsedMinutes);
     }
 
+    /** Discrete Minecraft text colors matching the reference's green/yellow/orange/red stages. */
+    static int colorForHeight(int height) {
+        if (height >= 200) {
+            return 0x55FF55; // Minecraft green
+        }
+        if (height >= 150) {
+            return 0xFFFF55; // Minecraft yellow
+        }
+        if (height >= 50) {
+            return 0xFFAA00; // Minecraft gold/orange
+        }
+        return 0xFF5555; // Minecraft red
+    }
+
+    private static Component createHudMessage(int height) {
+        Style valueStyle = Style.EMPTY.withColor(TextColor.fromRgb(colorForHeight(height)));
+        return Component.literal("Высота мира: ")
+                .withStyle(LABEL_STYLE)
+                .append(Component.literal(Integer.toString(height)).withStyle(valueStyle));
+    }
+
     private static void onServerTick(MinecraftServer server) {
-        if (startGameTime < 0L || ++tickCounter % HUD_UPDATE_INTERVAL != 0L) {
+        if (startGameTime < 0L) {
             return;
         }
 
         ServerLevel overworld = server.overworld();
-        long gameTime = overworld.getGameTime();
-        int height = getCurrentHeight(gameTime);
-        boolean heightChanged = height != lastKnownHeight;
+        int height = getCurrentHeight(overworld.getGameTime());
 
-        Component hudMessage = Component.literal("Высота мира: ")
-                .withStyle(LABEL_STYLE)
-                .append(Component.literal(Integer.toString(height)).withStyle(VALUE_STYLE));
+        // Work is spread across ticks, including ticks between HUD refreshes.
+        processClearQueue(overworld, height);
 
+        if (++tickCounter % HUD_UPDATE_INTERVAL != 0L) {
+            return;
+        }
+
+        Component hudMessage = createHudMessage(height);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (player.level() != overworld) {
                 continue;
             }
 
-            // Do not let a player remain above the moving ceiling.
+            // Keep the player's feet immediately below the inclusive ceiling.
             if (player.getY() > height + 1.0D) {
                 player.teleportTo(player.getX(), height + 1.0D, player.getZ());
                 player.setDeltaMovement(0.0D, 0.0D, 0.0D);
             }
 
-            // Clear already-generated terrain nearby without force-loading chunks.
+            // Discover nearby loaded chunks. The queue deduplicates chunks shared by players.
             int centerX = player.chunkPosition().x();
             int centerZ = player.chunkPosition().z();
             for (int chunkX = centerX - PLAYER_CHUNK_RADIUS;
@@ -152,44 +195,109 @@ public final class ShrinkingWorldMod implements ModInitializer {
                      chunkZ <= centerZ + PLAYER_CHUNK_RADIUS; chunkZ++) {
                     BlockPos probe = new BlockPos(chunkX << 4, overworld.getMinY(), chunkZ << 4);
                     if (overworld.hasChunkAt(probe)) {
-                        clearNewlyExposedLayer(overworld, chunkX, chunkZ, height);
+                        scheduleChunkClear(chunkX, chunkZ, height);
                     }
                 }
             }
 
-            // Vanilla action bar: Minecraft font, centered above the hotbar.
+            // Vanilla action bar: native Minecraft font, alignment and shadow.
             player.connection.send(new ClientboundSetActionBarTextPacket(hudMessage));
         }
 
-        if (heightChanged) {
+        if (height != lastKnownHeight) {
             lastKnownHeight = height;
             LOGGER.info("World ceiling descended to Y={}", height);
         }
     }
 
-    private static void clearNewlyExposedLayer(
-            ServerLevel level, int chunkX, int chunkZ, int currentHeight) {
-        long chunkKey = net.minecraft.world.level.ChunkPos.pack(chunkX, chunkZ);
-        int previousHeight = processedChunks.getOrDefault(chunkKey, START_HEIGHT);
+    private static void scheduleChunkClear(int chunkX, int chunkZ, int currentHeight) {
+        long key = net.minecraft.world.level.ChunkPos.pack(chunkX, chunkZ);
+        ChunkClearTask pending = pendingChunks.get(key);
+        if (pending != null) {
+            pending.targetHeight = Math.min(pending.targetHeight, currentHeight);
+            return;
+        }
+
+        int previousHeight = processedChunks.getOrDefault(key, START_HEIGHT);
         if (currentHeight >= previousHeight) {
             return;
         }
 
-        int minX = chunkX << 4;
-        int minZ = chunkZ << 4;
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        ChunkClearTask task = new ChunkClearTask(chunkX, chunkZ, previousHeight, currentHeight);
+        pendingChunks.put(key, task);
+        clearQueue.addLast(task);
+    }
 
-        for (int y = currentHeight + 1; y <= previousHeight; y++) {
-            for (int x = minX; x < minX + 16; x++) {
-                for (int z = minZ; z < minZ + 16; z++) {
-                    pos.set(x, y, z);
-                    if (!level.getBlockState(pos).isAir()) {
-                        level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
-                    }
-                }
+    private static void processClearQueue(ServerLevel level, int currentHeight) {
+        int remainingBudget = CLEAR_SCAN_BUDGET_PER_TICK;
+        int tasksToVisit = Math.min(MAX_CHUNK_TASKS_PER_TICK, clearQueue.size());
+
+        for (int i = 0; i < tasksToVisit && remainingBudget > 0; i++) {
+            ChunkClearTask task = clearQueue.removeFirst();
+            task.targetHeight = Math.min(task.targetHeight, currentHeight);
+
+            BlockPos probe = new BlockPos(task.chunkX << 4, level.getMinY(), task.chunkZ << 4);
+            if (!level.hasChunkAt(probe)) {
+                clearQueue.addLast(task);
+                continue;
+            }
+
+            int taskBudget = Math.min(CLEAR_SCAN_BUDGET_PER_CHUNK_TICK, remainingBudget);
+            int scanned = task.scan(level, taskBudget);
+            remainingBudget -= scanned;
+
+            if (task.isComplete()) {
+                long key = net.minecraft.world.level.ChunkPos.pack(task.chunkX, task.chunkZ);
+                processedChunks.put(key, task.targetHeight);
+                pendingChunks.remove(key);
+            } else {
+                clearQueue.addLast(task);
             }
         }
+    }
 
-        processedChunks.put(chunkKey, currentHeight);
+    private static final class ChunkClearTask {
+        private final int chunkX;
+        private final int chunkZ;
+        private int targetHeight;
+        private int nextY;
+        private int blockIndex;
+
+        private ChunkClearTask(int chunkX, int chunkZ, int previousHeight, int targetHeight) {
+            this.chunkX = chunkX;
+            this.chunkZ = chunkZ;
+            this.nextY = previousHeight;
+            this.targetHeight = targetHeight;
+        }
+
+        private int scan(ServerLevel level, int budget) {
+            int scanned = 0;
+            int minX = chunkX << 4;
+            int minZ = chunkZ << 4;
+            BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+
+            while (scanned < budget && !isComplete()) {
+                int x = minX + (blockIndex >> 4);
+                int z = minZ + (blockIndex & 15);
+                pos.set(x, nextY, z);
+
+                if (!level.getBlockState(pos).isAir()) {
+                    // Neighbor/client updates are retained, but their work is bounded per tick.
+                    level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+                }
+
+                scanned++;
+                blockIndex++;
+                if (blockIndex == 256) {
+                    blockIndex = 0;
+                    nextY--;
+                }
+            }
+            return scanned;
+        }
+
+        private boolean isComplete() {
+            return nextY <= targetHeight;
+        }
     }
 }

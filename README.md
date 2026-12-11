@@ -7,12 +7,14 @@ Fabric server-side mod for Minecraft 26.3.
 - Every 1,200 Overworld game ticks (one in-game minute), the ceiling descends by one block.
 - Stops at **Y=-64** after 383 elapsed minutes; the full 384-height range is represented by 384 distinct ceiling values.
 - The timer is stored in the world save as `shrinking-world-timer.dat`.
-- Players see `Высота мира: N` in the vanilla Minecraft action bar, using the game's own font.
-- Blocks above the current ceiling are removed in loaded chunks around players. Chunks are never force-loaded.
+- Players see `Высота мира: N` in the vanilla Minecraft action bar, using the game's own font and native position.
+- The number changes through Minecraft's green, yellow, gold/orange and red text colors as the ceiling descends.
 - A server-side Mixin applies the moving ceiling to build-height predicates in the Overworld. Other dimensions are unchanged.
+- Terrain above the ceiling is removed from nearby loaded chunks. Cleanup is processed incrementally with a hard budget of 2,048 inspected block positions per server tick (up to 40,960 per second at 20 TPS); chunks are never force-loaded.
+- Multiple players share deduplicated chunk-cleanup tasks. Unloaded chunks are left queued until they are already loaded again.
 
 ## Build
-Requires JDK 25 and Gradle 9.6 or compatible.
+Requires JDK 25 and Gradle 9.9.3.
 
 ```bash
 gradle clean build
