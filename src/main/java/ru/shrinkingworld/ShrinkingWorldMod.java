@@ -243,6 +243,7 @@ public final class ShrinkingWorldMod implements ModInitializer {
 
     private static String countdownText() {
         if (paused) return "ПАУЗА";
+        if (getCurrentHeight() <= LOWEST_HEIGHT) return "ЗАВЕРШЕНО";
         long remainingTicks = intervalTicks() - (elapsedTicks % intervalTicks());
         long seconds = (remainingTicks + TICKS_PER_SECOND - 1L) / TICKS_PER_SECOND;
         return String.format(Locale.ROOT, "%02d:%02d", seconds / 60L, seconds % 60L);
@@ -288,7 +289,8 @@ public final class ShrinkingWorldMod implements ModInitializer {
         float pitch = 0.75F + heightForPitch() * 0.25F;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (player.level() == server.overworld()) {
-                player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.8F, pitch);
+                server.overworld().playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
+                        SoundSource.BLOCKS, 0.8F, pitch);
             }
         }
     }
@@ -299,8 +301,8 @@ public final class ShrinkingWorldMod implements ModInitializer {
     }
 
     private static void discoverLoadedChunks(ServerLevel level, ServerPlayer player, int radius, int height) {
-        int centerX = player.chunkPosition().x;
-        int centerZ = player.chunkPosition().z;
+        int centerX = player.chunkPosition().x();
+        int centerZ = player.chunkPosition().z();
         int radiusSquared = radius * radius;
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {
@@ -388,7 +390,9 @@ public final class ShrinkingWorldMod implements ModInitializer {
 
     private static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("shrinkingworld")
-                .requires(source -> source.hasPermission(2))
+                .requires(source -> source.getEntity() == null
+                        || !(source.getEntity() instanceof ServerPlayer player)
+                        || source.getServer().getPlayerList().isOp(player.getGameProfile()))
                 .then(Commands.literal("status").executes(context -> {
                     context.getSource().sendSuccess(
                             () -> Component.literal(statusLine(context.getSource().getServer())), false);
