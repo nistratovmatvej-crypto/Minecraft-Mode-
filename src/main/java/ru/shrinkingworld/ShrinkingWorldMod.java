@@ -84,7 +84,9 @@ public final class ShrinkingWorldMod implements ModInitializer {
             // adding the hit face direction (which can reject valid placements).
             BlockPlaceContext context = new BlockPlaceContext(player, hand,
                     player.getItemInHand(hand), hit);
-            BlockPos placementPosition = context.getPlacementPos();
+            BlockPos placementPosition = context.replacingClickedOnBlock()
+                    ? hit.getBlockPos()
+                    : hit.getBlockPos().relative(hit.getDirection());
             return placementPosition.getY() > getCurrentHeight(serverLevel.getGameTime())
                     ? InteractionResult.FAIL
                     : InteractionResult.PASS;
