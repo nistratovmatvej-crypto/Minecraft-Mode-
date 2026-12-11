@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
@@ -291,7 +292,7 @@ public final class ShrinkingWorldMod implements ModInitializer {
         float pitch = 0.75F + heightForPitch() * 0.25F;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (player.level() == server.overworld()) {
-                player.connection.send(new ClientboundSoundPacket(SoundEvents.AMETHYST_BLOCK_CHIME,
+                player.connection.send(new ClientboundSoundPacket(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.AMETHYST_BLOCK_CHIME),
                         SoundSource.BLOCKS, player.getX(), player.getY(), player.getZ(),
                         0.8F, pitch, player.getRandom().nextLong()));
             }
