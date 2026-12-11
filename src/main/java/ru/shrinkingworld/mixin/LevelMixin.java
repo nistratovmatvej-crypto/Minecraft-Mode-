@@ -1,7 +1,7 @@
 package ru.shrinkingworld.mixin;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -14,7 +14,7 @@ import ru.shrinkingworld.ShrinkingWorldMod;
  * Air writes remain allowed so terrain cleanup can remove exposed blocks.
  * This deliberately does not alter build-height predicates or entity movement.
  */
-@Mixin(ServerLevel.class)
+@Mixin(Level.class)
 public abstract class LevelMixin {
     @Inject(
             method = "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z",
@@ -28,8 +28,9 @@ public abstract class LevelMixin {
             int recursionLeft,
             CallbackInfoReturnable<Boolean> cir
     ) {
-        ServerLevel level = (ServerLevel) (Object) this;
-        if (!level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
+        Level level = (Level) (Object) this;
+        if (level.isClientSide()
+                || !level.dimension().equals(Level.OVERWORLD)
                 || state.isAir()) {
             return;
         }
