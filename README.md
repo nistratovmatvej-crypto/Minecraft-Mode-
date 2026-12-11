@@ -10,8 +10,8 @@ Fabric server-side mod for Minecraft 26.3.
 - Players see `Высота мира: N` in the vanilla Minecraft action bar, using the game's own font and native position.
 - The number changes through Minecraft's green, yellow, gold/orange and red text colors as the ceiling descends.
 - A server-side Mixin applies the moving ceiling to build-height predicates in the Overworld. Other dimensions are unchanged.
-- Terrain above the ceiling is removed from nearby loaded chunks. Cleanup is processed incrementally with a hard budget of 2,048 inspected block positions per server tick (up to 40,960 per second at 20 TPS); chunks are never force-loaded.
-- Multiple players share deduplicated chunk-cleanup tasks. Unloaded chunks are left queued until they are already loaded again.
+- Terrain above the ceiling is removed from nearby loaded chunks. Cleanup is processed incrementally with a hard budget of 1,024 inspected block positions per server tick (up to 20,480 per second at 20 TPS); chunks are never force-loaded.
+- Multiple players share deduplicated chunk-cleanup tasks. Tasks for chunks that unload are discarded and safely rescheduled if those chunks load again.
 
 ## Build
 Requires JDK 25 and Gradle 9.9.3.
