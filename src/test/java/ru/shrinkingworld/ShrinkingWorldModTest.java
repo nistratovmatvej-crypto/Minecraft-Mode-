@@ -22,6 +22,14 @@ class ShrinkingWorldModTest {
     }
 
     @Test
+    void chunkDiscoveryCoversServerViewDistanceWithSafetyMargin() {
+        assertEquals(12, ShrinkingWorldMod.chunkDiscoveryRadius(10));
+        assertEquals(14, ShrinkingWorldMod.chunkDiscoveryRadius(12));
+        assertEquals(34, ShrinkingWorldMod.chunkDiscoveryRadius(32));
+        assertEquals(8, ShrinkingWorldMod.chunkDiscoveryRadius(4));
+    }
+
+    @Test
     void hudUsesReferenceColorStages() {
         assertEquals(0x55FF55, ShrinkingWorldMod.colorForHeight(310));
         assertEquals(0x55FF55, ShrinkingWorldMod.colorForHeight(230));
