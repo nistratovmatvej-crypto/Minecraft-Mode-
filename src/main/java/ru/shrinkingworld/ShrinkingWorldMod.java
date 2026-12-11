@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
@@ -390,9 +391,7 @@ public final class ShrinkingWorldMod implements ModInitializer {
 
     private static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("shrinkingworld")
-                .requires(source -> source.getEntity() == null
-                        || !(source.getEntity() instanceof ServerPlayer player)
-                        || source.getServer().getPlayerList().isOp(player.getGameProfile()))
+                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_ADMIN))
                 .then(Commands.literal("status").executes(context -> {
                     context.getSource().sendSuccess(
                             () -> Component.literal(statusLine(context.getSource().getServer())), false);
