@@ -72,7 +72,18 @@ public final class ShrinkingWorldMod implements ModInitializer {
                 return InteractionResult.PASS;
             }
 
-            BlockPos placementPosition = hit.getBlockPos().relative(hit.getDirection());
+            // This callback runs for every right-click interaction. Only inspect actual
+            // block items, otherwise buttons, doors, containers and other interactions
+            // near the ceiling would be incorrectly cancelled.
+            if (!(player.getItemInHand(hand).getItem() instanceof BlockItem)) {
+                return InteractionResult.PASS;
+            }
+
+            // BlockPlaceContext accounts for replaceable clicked blocks, unlike simply
+            // adding the hit face direction (which can reject valid placements).
+            BlockPlaceContext context = new BlockPlaceContext(player, hand,
+                    player.getItemInHand(hand), hit);
+            BlockPos placementPosition = context.getPlacementPos();
             return placementPosition.getY() > getCurrentHeight(serverLevel.getGameTime())
                     ? InteractionResult.FAIL
                     : InteractionResult.PASS;
@@ -255,7 +266,6 @@ public final class ShrinkingWorldMod implements ModInitializer {
         private final int chunkZ;
         private int targetHeight;
         private int nextY;
-        private int blockIndex;
 
         private ChunkClearTask(int chunkX, int chunkZ, int previousHeight, int targetHeight) {
             this.chunkX = chunkX;
