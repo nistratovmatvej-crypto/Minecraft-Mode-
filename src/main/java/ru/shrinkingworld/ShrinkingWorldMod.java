@@ -12,6 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -290,8 +291,9 @@ public final class ShrinkingWorldMod implements ModInitializer {
         float pitch = 0.75F + heightForPitch() * 0.25F;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (player.level() == server.overworld()) {
-                server.overworld().playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
-                        SoundSource.BLOCKS, 0.8F, pitch);
+                player.connection.send(new ClientboundSoundPacket(SoundEvents.AMETHYST_BLOCK_CHIME,
+                        SoundSource.BLOCKS, player.getX(), player.getY(), player.getZ(),
+                        0.8F, pitch, player.getRandom().nextLong()));
             }
         }
     }
@@ -391,7 +393,7 @@ public final class ShrinkingWorldMod implements ModInitializer {
 
     private static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("shrinkingworld")
-                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_ADMIN))
+                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                 .then(Commands.literal("status").executes(context -> {
                     context.getSource().sendSuccess(
                             () -> Component.literal(statusLine(context.getSource().getServer())), false);
