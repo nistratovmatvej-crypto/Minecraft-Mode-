@@ -3,7 +3,6 @@ package ru.shrinkingworld;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -12,10 +11,6 @@ import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.context.BlockPlaceContext;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
@@ -64,33 +59,6 @@ public final class ShrinkingWorldMod implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTED.register(ShrinkingWorldMod::loadOrCreateTimer);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> resetRuntimeState());
         ServerTickEvents.END_SERVER_TICK.register(ShrinkingWorldMod::onServerTick);
-
-        // Restrict block placement, not Level build-height predicates: creative flight
-        // and normal entity movement must remain independent of the shrinking ceiling.
-        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
-            if (level.isClientSide() || !(level instanceof ServerLevel serverLevel)
-                    || !serverLevel.dimension().equals(Level.OVERWORLD)) {
-                return InteractionResult.PASS;
-            }
-
-            // This callback runs for every right-click interaction. Only inspect actual
-            // block items, otherwise buttons, doors, containers and other interactions
-            // near the ceiling would be incorrectly cancelled.
-            if (!(player.getItemInHand(hand).getItem() instanceof BlockItem)) {
-                return InteractionResult.PASS;
-            }
-
-            // BlockPlaceContext accounts for replaceable clicked blocks, unlike simply
-            // adding the hit face direction (which can reject valid placements).
-            BlockPlaceContext context = new BlockPlaceContext(player, hand,
-                    player.getItemInHand(hand), hit);
-            BlockPos placementPosition = context.replacingClickedOnBlock()
-                    ? hit.getBlockPos()
-                    : hit.getBlockPos().relative(hit.getDirection());
-            return placementPosition.getY() > getCurrentHeight(serverLevel.getGameTime())
-                    ? InteractionResult.FAIL
-                    : InteractionResult.PASS;
-        });
 
         LOGGER.info("Shrinking World initialized: Y={}..{}, one block per in-game minute.",
                 LOWEST_HEIGHT, START_HEIGHT);
